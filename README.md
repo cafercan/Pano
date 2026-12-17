@@ -79,7 +79,7 @@ Seviyeler: 30 altı Akıcı, 30–49 Orta, 50–69 Yoğun, 70 ve üstü Çok yo�
 [Releases](https://github.com/cafercan/Pano/releases/latest) sayfasından `Pano-v<sürüm>.apk` dosyasını indirip telefona kurun (Ayarlar'da "bilinmeyen kaynaklardan yükleme" izni gerekir) ya da bilgisayardan:
 
 ```bash
-adb install Pano-v1.0.0.apk
+adb install Pano-v0.1.0.apk
 ```
 
 `SHA256SUMS.txt` ile dosyanın bütünlüğünü doğrulayabilirsiniz: `sha256sum -c SHA256SUMS.txt`. Ardından aşağıdaki "Telefonu pano olarak hazırlamak" adımlarını uygulayın.
