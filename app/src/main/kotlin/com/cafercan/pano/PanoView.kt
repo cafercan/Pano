@@ -98,6 +98,9 @@ class PanoView(context: Context) : View(context) {
         val clockSize = minOf(h * 0.36f, p.textSize * (right - x) / p.measureText("00:00"))
         text(c, fmt(HM, now), x - h * 0.01f, h * 0.36f, clockSize, TEXT, light)
         text(c, fmt(DATE, now), x, h * 0.47f, h * 0.065f, DIM)
+        sunTimes(Instant.ofEpochMilli(now).atZone(IST).toLocalDate())?.let { s ->
+            text(c, "Gün doğumu ${fmt(HM, s.rise)} · Gün batımı ${fmt(HM, s.set)}", x, h * 0.545f, h * 0.042f, DIM)
+        }
 
         val wx = state.weather ?: run {
             text(c, "Hava durumu bekleniyor…", x, h * 0.66f, h * 0.05f, DIM); return
@@ -202,6 +205,10 @@ class PanoView(context: Context) : View(context) {
 
     private fun drawStatus(c: Canvas, x: Float, right: Float, y: Float, h: Float, now: Long) {
         val size = h * 0.038f
+        state.rates?.let { r ->
+            val rw = text(c, r.text(), x, y - h * 0.055f, h * 0.036f, DIM)
+            text(c, "  TCMB ${r.date.substringBeforeLast('.')}", x + rw, y - h * 0.055f, h * 0.03f, 0xFF5C6370.toInt())
+        }
         val age = now - state.trafficAt
         val sw = when {
             state.trafficAt == 0L -> text(c, "Bağlanıyor…", x, y, size, DIM)

@@ -15,7 +15,8 @@
 
 ## Özellikler
 
-- **Saat ve tarih:** ekranın sol yarısında, uzaktan okunacak büyüklükte.
+- **Saat ve tarih:** ekranın sol yarısında, uzaktan okunacak büyüklükte. Altında İstanbul için gün doğumu ve gün batımı saatleri (cihazda hesaplanır, internet gerektirmez).
+- **Döviz kurları:** TCMB'nin USD ve EUR döviz satış kurları, alt satırda küçük yazıyla. Saatte bir yoklanır; TCMB kurları iş günlerinde günde bir kez yayımlar.
 - **Hava durumu:** anlık sıcaklık ve durum, günün en düşük ve en yüksek değeri, önümüzdeki 12 saatte yağış bekleniyorsa saati ve olasılığı. 15 dakikada bir güncellenir.
 - **Anadolu Yakası trafiği:** anlık yoğunluk yüzdesi seviye renginde (Akıcı, Orta, Yoğun, Çok yoğun), son 15 dakikanın eğilimi, 1 ve 2 saat sonrasının tahmini. Dakikada bir güncellenir.
 - **±2 saatlik grafik:** son 2 saatin ölçümü (düz çizgi) ve önümüzdeki 2 saatin tahmini (kesik çizgi). Arka planda seviye bantları bulunur.
@@ -23,7 +24,8 @@
 - **Trafik ayrıntıları (yukarı kaydırınca):** 30 dakika, 1 saat ve 2 saat sonrası için Anadolu ve İstanbul geneli tahmin tablosu, seviyenin değişeceği ilk saat ("16:45 sonrası Çok yoğun"), "bu saatte" karşılaştırması (bugün, normal gün, dün, geçen hafta) ve günün zirvesiyle birlikte 00:00–24:00 grafiği. Aşağı kaydırınca bir önceki ekrana, 60 saniye dokunulmazsa ana ekrana dönülür.
 - **Saatlik hava durumu (ikinci kez yukarı kaydırınca):** önümüzdeki 24 saat için simge, sıcaklık eğrisi, yağış olasılığı ve rüzgâr hızı, gece yarısında ayraç, köşede yarının özeti.
 - **Şarj göstergesi:** sağ üst köşede pil yüzdesi ve şarj durumu. %30 altında turuncu, %15 altında kırmızı görünür.
-- **Pano olarak çalışma:** tam ekran ve yatay. Ekran kapanmaz. 23:00–07:00 arasında parlaklık en düşüğe iner. Ana ekran uygulaması olarak ayarlanabilir, böylece telefon açılınca pano kendiliğinden gelir.
+- **Güneşe göre parlaklık:** doğuya bakan bir oda için ayarlandı. Gün doğumundan öğleye (doğuşla batışın ortası) kadar %40, öğleden gün batımına kadar %25, gece %10. Her geçiş bir saate yayılır.
+- **Pano olarak çalışma:** tam ekran ve yatay. Ekran kapanmaz. Ana ekran uygulaması olarak ayarlanabilir, böylece telefon açılınca pano kendiliğinden gelir.
 - **Hafif:** tek ekran, Canvas ile çizim, Android çerçevesi dışında çalışma zamanı kütüphanesi yok.
 
 <p align="center">
@@ -148,6 +150,8 @@ app/src/main/kotlin/com/cafercan/pano/
 ├── Model.kt         normal profil, Anadolu tahmini, geçmişin birleştirilmesi
 ├── Weather.kt       Open-Meteo isteği ve ayrıştırma, WMO kodları
 ├── Quake.kt         sarsıntı algılayıcı (durum makinesi)
+├── Sun.kt           gün doğumu/batımı (NOAA denklemleri) ve parlaklık eğrisi
+├── Rates.kt         TCMB kurlarının ayrıştırılması
 ├── Repo.kt          ağ ve dosya işleri, tek iş parçacığı
 ├── PanoView.kt      ana ekranın çizimi
 ├── DetailView.kt    trafik ayrıntıları ekranının çizimi
@@ -155,7 +159,7 @@ app/src/main/kotlin/com/cafercan/pano/
 └── MainActivity.kt  tam ekran, kaydırma, sensör, alarm, ayarlar, pil durumu, gece parlaklığı
 ```
 
-`Traffic.kt`, `Model.kt`, `Weather.kt` ve `Quake.kt` Android API'si kullanmaz ve JVM birim testleriyle sınanır (`app/src/test`). Sarsıntı testleri, sentetik ivme sinyalleriyle şu durumları dener: sürekli sallantı, masaya vuruş, telefonu kaldırma, ekrana dokunma ve alarmdan sonra yeniden kurulma.
+`Traffic.kt`, `Model.kt`, `Weather.kt`, `Quake.kt`, `Sun.kt` ve `Rates.kt` Android API'si kullanmaz ve JVM birim testleriyle sınanır (`app/src/test`). Sarsıntı testleri, sentetik ivme sinyalleriyle şu durumları dener: sürekli sallantı, masaya vuruş, telefonu kaldırma, ekrana dokunma ve alarmdan sonra yeniden kurulma.
 
 Sensör durumu ve gürültü seviyesi logcat'te izlenebilir:
 
@@ -173,13 +177,14 @@ adb logcat -s Pano
 ## Veri kaynakları
 
 - **Trafik:** İstanbul Büyükşehir Belediyesi Ulaşım Yönetim Merkezi trafik yoğunluk endeksi, herkese açık servisten olduğu gibi alınır.
+- **Döviz kurları:** Türkiye Cumhuriyet Merkez Bankası gösterge niteliğindeki kurlar (`today.xml`). Bilgi amaçlıdır, alım satımda kullanılmamalıdır.
 - **Hava durumu:** [Open-Meteo.com](https://open-meteo.com/) tarafından sağlanan veriler, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) lisansıyla. Open-Meteo'nun ücretsiz API'si ticari olmayan kullanım içindir. Ticari kullanım için [Open-Meteo koşullarına](https://open-meteo.com/en/terms) bakın.
 
-Uygulama veri kaynaklarını ekranın alt satırında belirtir.
+Uygulama veri kaynaklarını ekranın alt satırında belirtir (kurların yanında "TCMB").
 
 ## Feragatname
 
-Bu proje bağımsız ve kişisel bir çalışmadır. İstanbul Büyükşehir Belediyesi, Open-Meteo, AFAD ya da Huawei ile bağlantılı değildir ve bu kurumlar tarafından onaylanmamıştır. Ürün ve kurum adları yalnızca tanımlama amacıyla kullanılmıştır. Verilerin doğruluğu ve sürekliliği garanti edilmez. Uygulama yalnızca bilgilendirme amaçlıdır ve lisansta belirtildiği gibi hiçbir garanti verilmeden sunulur.
+Bu proje bağımsız ve kişisel bir çalışmadır. İstanbul Büyükşehir Belediyesi, Türkiye Cumhuriyet Merkez Bankası, Open-Meteo, AFAD ya da Huawei ile bağlantılı değildir ve bu kurumlar tarafından onaylanmamıştır. Ürün ve kurum adları yalnızca tanımlama amacıyla kullanılmıştır. Verilerin doğruluğu ve sürekliliği garanti edilmez. Uygulama yalnızca bilgilendirme amaçlıdır ve lisansta belirtildiği gibi hiçbir garanti verilmeden sunulur.
 
 ## Lisans
 

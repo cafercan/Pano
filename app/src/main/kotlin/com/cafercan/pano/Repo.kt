@@ -22,6 +22,7 @@ data class PanoState(
     /** When traffic data was last fetched successfully. */
     val trafficAt: Long = 0,
     val lastQuake: QuakeEvent? = null,
+    val rates: Rates? = null,
 ) {
     val anadolu: List<Point> by lazy { samples.map { Point(it.t, it.anadolu) } }
     /** City index over the whole stored range: 8 weeks, then the finer last 24 hours. */
@@ -47,6 +48,7 @@ class Repo(context: Context) {
     private var weeksAt = 0L
     private var dayAt = 0L
     private var weatherAt = 0L
+    private var ratesAt = 0L
     private var loaded = false
 
     /** Fetches what is due and posts the new state. Call once a minute. */
@@ -79,6 +81,12 @@ class Repo(context: Context) {
             state = state.copy(weather = parseWeather(get(WEATHER_URL), now)); weatherAt = now
         } catch (e: Exception) {
             Log.w(TAG, "weather fetch failed: $e")
+        }
+        // TCMB publishes once a working day; hourly is plenty.
+        if (now - ratesAt >= HOUR) try {
+            state = state.copy(rates = parseTcmb(get(TCMB_URL), now)); ratesAt = now
+        } catch (e: Exception) {
+            Log.w(TAG, "rates fetch failed: $e")
         }
         // Keep 8 days of samples; rewrite the file at most once an hour.
         if (samples.isNotEmpty() && now - samples.first().t > KEEP + HOUR) {

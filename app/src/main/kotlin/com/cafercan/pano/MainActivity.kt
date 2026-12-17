@@ -53,7 +53,7 @@ class MainActivity : Activity(), SensorEventListener {
                 view.state = s; details.state = s; weatherView.state = s
                 pages.forEach { it.invalidate() }
             }
-            applyNightBrightness()
+            applyBrightness()
             pages.forEach { it.invalidate() }
             // Next run just after the next minute starts, so the clock flips on time.
             val now = System.currentTimeMillis()
@@ -230,7 +230,7 @@ class MainActivity : Activity(), SensorEventListener {
         view.alarm = null
         detector.alarmOver(lastSensorMs)
         view.quakeState = detector.state
-        applyNightBrightness()
+        applyBrightness()
         view.invalidate()
     }
 
@@ -293,12 +293,13 @@ class MainActivity : Activity(), SensorEventListener {
 
     // --- Screen ---
 
-    private fun applyNightBrightness() {
+    /** 10–40 % by the sun's position (east-facing room), see brightnessAt. */
+    private fun applyBrightness() {
         if (view.alarm != null) return
-        val hour = Instant.now().atZone(IST).hour
-        val night = hour >= 23 || hour < 7
+        val now = System.currentTimeMillis()
+        val sun = sunTimes(Instant.ofEpochMilli(now).atZone(IST).toLocalDate())
         window.attributes = window.attributes.apply {
-            screenBrightness = if (night) 0.01f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            screenBrightness = sun?.let { brightnessAt(now, it) } ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         }
     }
 
