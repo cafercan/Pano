@@ -21,7 +21,7 @@
 - **±2 saatlik grafik:** son 2 saatin ölçümü (düz çizgi) ve önümüzdeki 2 saatin tahmini (kesik çizgi). Arka planda seviye bantları bulunur.
 - **Sarsıntı alarmı:** telefon 30 saniye hareketsiz kalınca ivme sensörünü dinlemeye başlar. En az 2 saniye süren bir sallantıda ekran kırmızıya döner ve alarm çalar. Olay saati ve tepe ivmesi kaydedilir.
 - **Trafik ayrıntıları (yukarı kaydırınca):** 30 dakika, 1 saat ve 2 saat sonrası için Anadolu ve İstanbul geneli tahmin tablosu, seviyenin değişeceği ilk saat ("16:45 sonrası Çok yoğun"), "bu saatte" karşılaştırması (bugün, normal gün, dün, geçen hafta) ve günün zirvesiyle birlikte 00:00–24:00 grafiği. Aşağı kaydırınca bir önceki ekrana, 60 saniye dokunulmazsa ana ekrana dönülür.
-- **Saatlik hava durumu (ikinci kez yukarı kaydırınca):** önümüzdeki 12 saat için simge, sıcaklık eğrisi, yağış olasılığı ve rüzgâr hızı, köşede yarının özeti.
+- **Saatlik hava durumu (ikinci kez yukarı kaydırınca):** önümüzdeki 24 saat için simge, sıcaklık eğrisi, yağış olasılığı ve rüzgâr hızı, gece yarısında ayraç, köşede yarının özeti.
 - **Şarj göstergesi:** sağ üst köşede pil yüzdesi ve şarj durumu. %30 altında turuncu, %15 altında kırmızı görünür.
 - **Pano olarak çalışma:** tam ekran ve yatay. Ekran kapanmaz. 23:00–07:00 arasında parlaklık en düşüğe iner. Ana ekran uygulaması olarak ayarlanabilir, böylece telefon açılınca pano kendiliğinden gelir.
 - **Hafif:** tek ekran, Canvas ile çizim, Android çerçevesi dışında çalışma zamanı kütüphanesi yok.

@@ -11,9 +11,9 @@ import kotlin.math.roundToInt
 
 private const val RAIN = 0xFF4FA3E0.toInt()
 private const val FAINT = 0xFF5C6370.toInt()
-private const val COLUMNS = 12
+private const val COLUMNS = 24
 
-/** Hourly weather for the next 12 hours, opened by swiping up on the traffic details. */
+/** Hourly weather for the next 24 hours, opened by swiping up on the traffic details. */
 class WeatherView(context: Context) : View(context) {
     var state = PanoState()
 
@@ -58,11 +58,18 @@ class WeatherView(context: Context) : View(context) {
         val colW = (w - 2 * pad) / COLUMNS
         fun cx(i: Int) = pad + colW * (i + 0.5f)
 
-        // Hour, icon.
+        // Hour (two digits: 24 narrow columns), icon; a divider and "yarın" at midnight.
         hours.forEachIndexed { i, hr ->
-            val label = if (i == 0) "Şimdi" else fmt(HM, hr.t)
-            text(c, label, cx(i), h * 0.22f, h * 0.038f, if (i == 0) TEXT else DIM, if (i == 0) medium else regular, Paint.Align.CENTER)
-            text(c, weatherIcon(hr.code, !hr.day), cx(i), h * 0.33f, h * 0.07f, TEXT, regular, Paint.Align.CENTER)
+            val hour = java.time.Instant.ofEpochMilli(hr.t).atZone(IST).hour
+            if (i == 0) text(c, "şimdi", cx(i), h * 0.22f, h * 0.032f, TEXT, medium, Paint.Align.CENTER)
+            else text(c, "%02d".format(hour), cx(i), h * 0.22f, h * 0.036f, DIM, regular, Paint.Align.CENTER)
+            if (hour == 0 && i > 0) {
+                val x = cx(i) - colW / 2
+                line.color = 0x33FFFFFF; line.strokeWidth = 1f
+                c.drawLine(x, h * 0.16f, x, h * 0.92f, line)
+                text(c, "yarın", x + h * 0.01f, h * 0.15f, h * 0.03f, FAINT)
+            }
+            text(c, weatherIcon(hr.code, !hr.day), cx(i), h * 0.31f, h * 0.05f, TEXT, regular, Paint.Align.CENTER)
         }
 
         // Temperature curve with labels.
@@ -80,13 +87,14 @@ class WeatherView(context: Context) : View(context) {
         hours.forEachIndexed { i, hr ->
             p.style = Paint.Style.FILL; p.color = 0xFFFFB74D.toInt()
             c.drawCircle(cx(i), ty(hr.temp), h * 0.01f, p)
-            text(c, "${hr.temp.roundToInt()}°", cx(i), ty(hr.temp) - h * 0.03f, h * 0.045f, TEXT, light, Paint.Align.CENTER)
+            text(c, "${hr.temp.roundToInt()}°", cx(i), ty(hr.temp) - h * 0.028f, h * 0.036f, TEXT, regular, Paint.Align.CENTER)
         }
 
         // Rain probability bars.
         val barTop = h * 0.68f
         val barBottom = h * 0.84f
         text(c, "Yağış olasılığı", pad, barTop - h * 0.025f, h * 0.03f, FAINT)
+        text(c, "Rüzgâr (km/sa)", pad, h * 0.875f, h * 0.026f, FAINT)
         line.color = 0x22FFFFFF; line.strokeWidth = 1f
         c.drawLine(pad, barBottom, w - pad, barBottom, line)
         hours.forEachIndexed { i, hr ->
@@ -97,10 +105,10 @@ class WeatherView(context: Context) : View(context) {
                 p.alpha = 255
             }
             val label = if (hr.rainProb > 0) "%${hr.rainProb}" else "—"
-            text(c, label, cx(i), barBottom - bh - h * 0.012f, h * 0.032f, if (hr.rainProb >= 40) RAIN else FAINT, regular, Paint.Align.CENTER)
-            // Wind.
+            text(c, label, cx(i), barBottom - bh - h * 0.012f, h * 0.027f, if (hr.rainProb >= 40) RAIN else FAINT, regular, Paint.Align.CENTER)
+            // Wind, km/h (unit in the caption).
             if (!hr.wind.isNaN()) {
-                text(c, "${hr.wind.roundToInt()} km/sa", cx(i), h * 0.905f, h * 0.03f, DIM, regular, Paint.Align.CENTER)
+                text(c, "${hr.wind.roundToInt()}", cx(i), h * 0.915f, h * 0.03f, DIM, regular, Paint.Align.CENTER)
             }
         }
     }
