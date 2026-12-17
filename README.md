@@ -74,6 +74,16 @@ Seviyeler: 30 altı Akıcı, 30–49 Orta, 50–69 Yoğun, 70 ve üstü Çok yo�
 
 ## Kurulum
 
+### Hazır APK
+
+[Releases](https://github.com/cafercan/Pano/releases/latest) sayfasından `Pano-v<sürüm>.apk` dosyasını indirip telefona kurun (Ayarlar'da "bilinmeyen kaynaklardan yükleme" izni gerekir) ya da bilgisayardan:
+
+```bash
+adb install Pano-v1.0.0.apk
+```
+
+`SHA256SUMS.txt` ile dosyanın bütünlüğünü doğrulayabilirsiniz: `sha256sum -c SHA256SUMS.txt`. Ardından aşağıdaki "Telefonu pano olarak hazırlamak" adımlarını uygulayın.
+
 ### Gereksinimler
 
 - Android 9 (API 28) veya üstü bir telefon, sürekli şarjda.
@@ -89,6 +99,8 @@ cd Pano
 bash build.sh          # birim testleri + debug APK + USB ile bağlı telefona kurulum
 bash build.sh test     # yalnızca birim testleri
 ```
+
+Release derlemesi `~/.config/pano/keystore.properties` dosyası varsa (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) o anahtarla imzalanır, yoksa hata ayıklama anahtarı kullanılır. Anahtar depoya konmaz.
 
 `build.sh`, SDK yolunu `ANDROID_HOME` (varsayılan `~/Android/Sdk`), Gradle komutunu `GRADLE` (varsayılan PATH üzerindeki `gradle`) ortam değişkeninden okur. Bu değerler, depoya eklenmeyen bir `env.local` dosyasına da yazılabilir.
 

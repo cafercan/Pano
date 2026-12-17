@@ -11,13 +11,29 @@ android {
         minSdk 28
         targetSdk 36
         versionCode 1
-        versionName '0.1.0'
+        versionName '1.0.0'
+    }
+
+    // Release key, kept outside the repo. Without it, release builds fall back to the debug key.
+    def keyProps = new Properties()
+    def keyFile = new File(System.getProperty('user.home'), '.config/pano/keystore.properties')
+    if (keyFile.exists()) keyFile.withInputStream { keyProps.load(it) }
+
+    signingConfigs {
+        if (keyFile.exists()) {
+            release {
+                storeFile file(keyProps['storeFile'])
+                storePassword keyProps['storePassword']
+                keyAlias keyProps['keyAlias']
+                keyPassword keyProps['keyPassword']
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug
+            signingConfig keyFile.exists() ? signingConfigs.release : signingConfigs.debug
         }
     }
 
