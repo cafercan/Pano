@@ -36,6 +36,9 @@ class PanoView(context: Context) : View(context) {
     var soundOn = true
     /** Non-null while the shaking alarm is on. */
     var alarm: QuakeEvent? = null
+    /** Battery level 0–100, or -1 before the first reading. */
+    var battery = -1
+    var charging = false
 
     /** Tap target of the settings gear, in view coordinates. */
     val gearRect = RectF()
@@ -57,6 +60,29 @@ class PanoView(context: Context) : View(context) {
         drawLeft(c, pad, split - pad, h, now)
         drawRight(c, split + pad * 0.5f, w - pad, h, pad, now)
         drawStatus(c, pad, w - pad, h - pad * 0.55f, h, now)
+        drawBattery(c, w - pad, pad + h * 0.04f, h)
+    }
+
+    /** Small battery outline, filled to the level, with the percentage to its left; top right corner. */
+    private fun drawBattery(c: Canvas, right: Float, base: Float, h: Float) {
+        if (battery < 0) return
+        val color = when {
+            battery <= 15 -> 0xFFE53935.toInt()
+            battery <= 30 -> WARN
+            else -> DIM
+        }
+        val bw = h * 0.055f; val bh = h * 0.028f; val tip = h * 0.006f
+        val top = base - bh
+        val body = RectF(right - bw - tip, top, right - tip, base)
+        line.pathEffect = null; line.strokeWidth = h * 0.003f; line.color = color
+        c.drawRoundRect(body, bh * 0.2f, bh * 0.2f, line)
+        p.style = Paint.Style.FILL; p.color = color
+        c.drawRect(right - tip, top + bh * 0.3f, right, base - bh * 0.3f, p)
+        val inset = h * 0.005f
+        c.drawRect(body.left + inset, body.top + inset,
+            body.left + inset + (body.width() - 2 * inset) * battery / 100f, body.bottom - inset, p)
+        val label = (if (charging) "⚡ " else "") + "%$battery"
+        text(c, label, body.left - h * 0.012f, base, h * 0.036f, color, regular, Paint.Align.RIGHT)
     }
 
     private fun text(c: Canvas, s: String, x: Float, y: Float, size: Float, color: Int, tf: Typeface = regular,

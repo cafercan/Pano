@@ -20,6 +20,7 @@
 - **Anadolu Yakası trafiği:** anlık yoğunluk yüzdesi seviye renginde (Akıcı, Orta, Yoğun, Çok yoğun), son 15 dakikanın eğilimi, 1 ve 2 saat sonrasının tahmini. Dakikada bir güncellenir.
 - **±2 saatlik grafik:** son 2 saatin ölçümü (düz çizgi) ve önümüzdeki 2 saatin tahmini (kesik çizgi). Arka planda seviye bantları bulunur.
 - **Sarsıntı alarmı:** telefon 30 saniye hareketsiz kalınca ivme sensörünü dinlemeye başlar. En az 2 saniye süren bir sallantıda ekran kırmızıya döner ve alarm çalar. Olay saati ve tepe ivmesi kaydedilir.
+- **Şarj göstergesi:** sağ üst köşede pil yüzdesi ve şarj durumu. %30 altında turuncu, %15 altında kırmızı görünür.
 - **Pano olarak çalışma:** tam ekran ve yatay. Ekran kapanmaz. 23:00–07:00 arasında parlaklık en düşüğe iner. Ana ekran uygulaması olarak ayarlanabilir, böylece telefon açılınca pano kendiliğinden gelir.
 - **Hafif:** tek ekran, Canvas ile çizim, Android çerçevesi dışında çalışma zamanı kütüphanesi yok.
 
@@ -128,7 +129,7 @@ app/src/main/kotlin/com/cafercan/pano/
 ├── Quake.kt         sarsıntı algılayıcı (durum makinesi)
 ├── Repo.kt          ağ ve dosya işleri, tek iş parçacığı
 ├── PanoView.kt      bütün ekranın çizimi
-└── MainActivity.kt  tam ekran, sensör, alarm, ayarlar, gece parlaklığı
+└── MainActivity.kt  tam ekran, sensör, alarm, ayarlar, pil durumu, gece parlaklığı
 ```
 
 `Traffic.kt`, `Model.kt`, `Weather.kt` ve `Quake.kt` Android API'si kullanmaz ve JVM birim testleriyle sınanır (`app/src/test`). Sarsıntı testleri, sentetik ivme sinyalleriyle şu durumları dener: sürekli sallantı, masaya vuruş, telefonu kaldırma, ekrana dokunma ve alarmdan sonra yeniden kurulma.

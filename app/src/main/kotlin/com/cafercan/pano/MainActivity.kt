@@ -2,7 +2,11 @@ package com.cafercan.pano
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -68,12 +72,28 @@ class MainActivity : Activity(), SensorEventListener {
         handler.removeCallbacks(minuteTick)
         handler.post(minuteTick)
         if (view.quakeEnabled) startSensor()
+        // Sticky broadcast: delivers the current level at once, then every change.
+        registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
     }
 
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(minuteTick)
         stopSensor()
+        unregisterReceiver(batteryReceiver)
+    }
+
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, i: Intent) {
+            val level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+            val pct = if (level < 0 || scale <= 0) -1 else level * 100 / scale
+            val plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+            if (pct != view.battery || plugged != view.charging) {
+                view.battery = pct; view.charging = plugged
+                view.invalidate()
+            }
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
