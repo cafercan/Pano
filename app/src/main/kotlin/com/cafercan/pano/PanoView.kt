@@ -14,19 +14,19 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val TR = Locale("tr", "TR")
-private val HM = DateTimeFormatter.ofPattern("HH:mm", TR)
-private val HMS = DateTimeFormatter.ofPattern("HH:mm:ss", TR)
-private val DATE = DateTimeFormatter.ofPattern("d MMMM EEEE", TR)
-private val DAY_HM = DateTimeFormatter.ofPattern("d.MM HH:mm", TR)
+internal val TR = Locale("tr", "TR")
+internal val HM = DateTimeFormatter.ofPattern("HH:mm", TR)
+internal val HMS = DateTimeFormatter.ofPattern("HH:mm:ss", TR)
+internal val DATE = DateTimeFormatter.ofPattern("d MMMM EEEE", TR)
+internal val DAY_HM = DateTimeFormatter.ofPattern("d.MM HH:mm", TR)
 
-private fun fmt(f: DateTimeFormatter, t: Long) = f.format(Instant.ofEpochMilli(t).atZone(IST))
+internal fun fmt(f: DateTimeFormatter, t: Long) = f.format(Instant.ofEpochMilli(t).atZone(IST))
 
-private const val BG = 0xFF0E1116.toInt()
-private const val DIM = 0xFF8A93A0.toInt()
-private const val TEXT = 0xFFECEFF4.toInt()
-private const val WARN = 0xFFFB8C00.toInt()
-private const val OK = 0xFF43A047.toInt()
+internal const val BG = 0xFF0E1116.toInt()
+internal const val DIM = 0xFF8A93A0.toInt()
+internal const val TEXT = 0xFFECEFF4.toInt()
+internal const val WARN = 0xFFFB8C00.toInt()
+internal const val OK = 0xFF43A047.toInt()
 
 /** The whole dashboard, drawn on one canvas (landscape). */
 class PanoView(context: Context) : View(context) {
@@ -104,7 +104,7 @@ class PanoView(context: Context) : View(context) {
         }
         val hour = Instant.ofEpochMilli(now).atZone(IST).hour
         val night = hour < 7 || hour >= 18
-        val tw = text(c, icon(wx.code, night), x, h * 0.70f, h * 0.13f, TEXT)
+        val tw = text(c, weatherIcon(wx.code, night), x, h * 0.70f, h * 0.13f, TEXT)
         text(c, "${wx.temp.roundToInt()}°", x + tw + h * 0.03f, h * 0.70f, h * 0.15f, TEXT, light)
         text(c, wmoText(wx.code), x, h * 0.78f, h * 0.06f, TEXT)
         val rain = wx.rainFrom?.let { if (it <= now) "Şimdi yağış olası (%${wx.rainProb})" else "${fmt(HM, it)}'dan sonra yağış (%${wx.rainProb})" }
@@ -131,8 +131,10 @@ class PanoView(context: Context) : View(context) {
         }
         val profile = state.profile
         val forecast = if (profile != null && !profile.isEmpty) forecastAnadolu(cur, profile) else emptyList()
+        // Same interpolation as the details table, so both screens show the same numbers.
+        val longer = if (profile != null && !profile.isEmpty) forecastAnadolu(cur, profile, 135) else emptyList()
         val ahead = listOf(1, 2).mapNotNull { hrs ->
-            forecast.minByOrNull { kotlin.math.abs(it.t - (now + hrs * HOUR)) }?.let { "$hrs sa sonra %${it.v}" }
+            valueAt(Point(now, cur.anadolu), longer, now + hrs * HOUR)?.let { "$hrs sa sonra %$it" }
         }.joinToString(" · ")
         text(c, trendText, tx, h * 0.23f, h * 0.05f, TEXT)
         text(c, ahead, tx, h * 0.285f, h * 0.045f, DIM)
@@ -231,16 +233,5 @@ class PanoView(context: Context) : View(context) {
         text(c, "${fmt(HMS, e.at)} · tepe ivme ${e.peakGal.roundToInt()} gal", w / 2, h * 0.55f, h * 0.07f, Color.WHITE, regular, Paint.Align.CENTER)
         text(c, "Susturmak için ekrana dokunun", w / 2, h * 0.75f, h * 0.05f, 0xDDFFFFFF.toInt(), regular, Paint.Align.CENTER)
         postInvalidateDelayed(500)
-    }
-
-    private fun icon(code: Int, night: Boolean): String = when (code) {
-        0 -> if (night) "🌙" else "☀️"
-        1, 2 -> if (night) "☁️" else "⛅"
-        3 -> "☁️"
-        45, 48 -> "🌫️"
-        in 51..67, in 80..82 -> "🌧️"
-        in 71..77, 85, 86 -> "❄️"
-        in 95..99 -> "⛈️"
-        else -> "☁️"
     }
 }

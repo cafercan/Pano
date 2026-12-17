@@ -2,6 +2,7 @@ package com.cafercan.pano
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDateTime
 
@@ -49,5 +50,45 @@ class WeatherTest {
         assertEquals("Yağmurlu", wmoText(63))
         assertEquals("Karlı", wmoText(73))
         assertEquals("Gök gürültülü", wmoText(95))
+    }
+
+    private val full = """
+        {"current":{"time":"2026-12-17T14:15","temperature_2m":7.1,"weather_code":3},
+         "hourly":{"time":[${(0 until 48).joinToString(",") { "\"2026-12-%02dT%02d:00\"".format(17 + it / 24, it % 24) }}],
+                   "temperature_2m":[${(0 until 48).joinToString(",") { "${it / 2.0}" }}],
+                   "weather_code":[${(0 until 48).joinToString(",") { if (it == 15) "61" else "3" }}],
+                   "precipitation_probability":[${(0 until 48).joinToString(",") { if (it == 15) "70" else "null" }}],
+                   "wind_speed_10m":[${(0 until 48).joinToString(",") { "12.4" }}],
+                   "is_day":[${(0 until 48).joinToString(",") { if (it % 24 in 8..16) "1" else "0" }}]},
+         "daily":{"time":["2026-12-17","2026-12-18"],"weather_code":[3,63],
+                  "temperature_2m_max":[11.4,12.0],"temperature_2m_min":[5.6,6.1]}}
+    """
+
+    @Test
+    fun hourlyForecastStartsAtTheCurrentHour() {
+        val w = parseWeather(full, t("2026-12-17T14:20:00"))
+        assertEquals(24, w.hours.size)
+        val first = w.hours.first()
+        assertEquals(t("2026-12-17T14:00:00"), first.t)
+        assertEquals(7.0, first.temp, 0.001)
+        assertEquals(3, first.code)
+        assertEquals(12.4, first.wind, 0.001)
+        assertEquals(true, first.day)
+        val h15 = w.hours[1]
+        assertEquals(61, h15.code)
+        assertEquals(70, h15.rainProb)
+        // Missing probabilities read as 0; 17:00 is night.
+        assertEquals(0, w.hours[3].rainProb)
+        assertEquals(false, w.hours[3].day)
+    }
+
+    @Test
+    fun tomorrowSummaryComesFromTheDailyBlock() {
+        val w = parseWeather(full, t("2026-12-17T14:20:00"))
+        assertEquals(DaySummary(6.1, 12.0, 63), w.tomorrow)
+        // The older reply without hourly details still parses.
+        val old = parseWeather(json(List(24) { 0 }), t("2026-12-17T14:20:00"))
+        assertTrue(old.hours.all { it.code == -1 })
+        assertNull(old.tomorrow)
     }
 }

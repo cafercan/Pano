@@ -13,14 +13,23 @@ data class PanoState(
     val current: Reading? = null,
     /** City index, last 24 h (İBB). */
     val day: List<Point> = emptyList(),
-    /** Our own Anadolu samples, last 24 h. */
-    val anadolu: List<Point> = emptyList(),
+    /** Our own samples (Anadolu and city), last 8 days. */
+    val samples: List<Sample> = emptyList(),
+    /** City index, last 8 weeks (İBB). */
+    val weeks: List<Point> = emptyList(),
     val profile: Profile? = null,
     val weather: Weather? = null,
     /** When traffic data was last fetched successfully. */
     val trafficAt: Long = 0,
     val lastQuake: QuakeEvent? = null,
-)
+) {
+    val anadolu: List<Point> by lazy { samples.map { Point(it.t, it.anadolu) } }
+    /** City index over the whole stored range: 8 weeks, then the finer last 24 hours. */
+    val totals: List<Point> by lazy {
+        val firstDay = day.firstOrNull()?.t ?: Long.MAX_VALUE
+        weeks.filter { it.t < firstDay } + day
+    }
+}
 
 /** Network and files, all on one background thread; results posted to the main thread. */
 class Repo(context: Context) {
@@ -33,7 +42,7 @@ class Repo(context: Context) {
 
     // Touched only on the io thread.
     private var state = PanoState()
-    private val samples = ArrayList<Point>()
+    private val samples = ArrayList<Sample>()
     private var weeks: List<Point> = emptyList()
     private var weeksAt = 0L
     private var dayAt = 0L
@@ -47,8 +56,8 @@ class Repo(context: Context) {
         try {
             val r = parseNow(get(IBB_NOW), now)
             if (samples.isEmpty() || now - samples.last().t >= 50_000) {
-                samples += Point(now, r.anadolu)
-                append(samplesFile, "$now,${r.anadolu}\n")
+                samples += Sample(now, r.anadolu, r.total)
+                append(samplesFile, "$now,${r.anadolu},${r.total}\n")
             }
             state = state.copy(current = r, trafficAt = now)
         } catch (e: Exception) {
@@ -62,7 +71,7 @@ class Repo(context: Context) {
         if (now - weeksAt >= 6 * HOUR) try {
             weeks = parseHistory(get(IBB_WEEKS)); weeksAt = now
             write(weeksFile, "$weeksAt\n" + weeks.joinToString("") { "${it.t},${it.v}\n" })
-            state = state.copy(profile = Profile(weeks))
+            state = state.copy(profile = Profile(weeks), weeks = weeks)
         } catch (e: Exception) {
             Log.w(TAG, "weeks fetch failed: $e")
         }
@@ -71,12 +80,12 @@ class Repo(context: Context) {
         } catch (e: Exception) {
             Log.w(TAG, "weather fetch failed: $e")
         }
-        // Keep one day of samples; rewrite the file at most once an hour.
-        if (samples.isNotEmpty() && now - samples.first().t > DAY + HOUR) {
-            samples.removeAll { now - it.t > DAY }
-            write(samplesFile, samples.joinToString("") { "${it.t},${it.v}\n" })
+        // Keep 8 days of samples; rewrite the file at most once an hour.
+        if (samples.isNotEmpty() && now - samples.first().t > KEEP + HOUR) {
+            samples.removeAll { now - it.t > KEEP }
+            write(samplesFile, samples.joinToString("") { "${it.t},${it.anadolu},${it.total}\n" })
         }
-        state = state.copy(anadolu = samples.toList())
+        state = state.copy(samples = samples.toList())
         val s = state
         main.post { done(s) }
     }
@@ -92,9 +101,10 @@ class Repo(context: Context) {
         loaded = true
         read(samplesFile)?.lines()?.forEach { line ->
             val p = line.split(',')
-            if (p.size == 2) p[0].toLongOrNull()?.let { t ->
-                p[1].toIntOrNull()?.let { v -> if (now - t <= DAY) samples += Point(t, v) }
-            }
+            // "t,anadolu,total"; early rows have no total.
+            val t = p[0].toLongOrNull()
+            val a = p.getOrNull(1)?.toIntOrNull()
+            if (t != null && a != null && now - t <= KEEP) samples += Sample(t, a, p.getOrNull(2)?.toIntOrNull() ?: 0)
         }
         read(weeksFile)?.lines()?.let { lines ->
             weeksAt = lines.firstOrNull()?.toLongOrNull() ?: 0L
@@ -102,7 +112,7 @@ class Repo(context: Context) {
                 val p = l.split(',')
                 if (p.size == 2) p[0].toLongOrNull()?.let { t -> p[1].toIntOrNull()?.let { Point(t, it) } } else null
             }
-            if (weeks.isNotEmpty()) state = state.copy(profile = Profile(weeks))
+            if (weeks.isNotEmpty()) state = state.copy(profile = Profile(weeks), weeks = weeks)
         }
         read(quakesFile)?.lines()?.lastOrNull { it.isNotBlank() }?.split(',')?.let { p ->
             if (p.size == 2) p[0].toLongOrNull()?.let { t ->
@@ -130,5 +140,6 @@ class Repo(context: Context) {
 
     companion object {
         const val TAG = "Pano"
+        const val KEEP = 8 * DAY
     }
 }

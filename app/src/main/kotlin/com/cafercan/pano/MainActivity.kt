@@ -20,14 +20,21 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
+import kotlin.math.abs
 import java.time.Instant
 
 class MainActivity : Activity(), SensorEventListener {
     private lateinit var view: PanoView
     private lateinit var repo: Repo
+    private lateinit var details: DetailView
+    private lateinit var weatherView: WeatherView
+    private lateinit var gestures: GestureDetector
+    private val backHome = Runnable { setPage(0) }
     private val handler = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("pano", Context.MODE_PRIVATE) }
 
@@ -42,9 +49,12 @@ class MainActivity : Activity(), SensorEventListener {
 
     private val minuteTick = object : Runnable {
         override fun run() {
-            repo.tick { s -> view.state = s; view.invalidate() }
+            repo.tick { s ->
+                view.state = s; details.state = s; weatherView.state = s
+                pages.forEach { it.invalidate() }
+            }
             applyNightBrightness()
-            view.invalidate()
+            pages.forEach { it.invalidate() }
             // Next run just after the next minute starts, so the clock flips on time.
             val now = System.currentTimeMillis()
             handler.postDelayed(this, MINUTE - now % MINUTE + 300)
@@ -62,7 +72,23 @@ class MainActivity : Activity(), SensorEventListener {
         view = PanoView(this)
         view.quakeEnabled = prefs.getBoolean(KEY_QUAKE, true)
         view.soundOn = prefs.getBoolean(KEY_SOUND, true)
-        setContentView(view)
+        details = DetailView(this).apply { visibility = View.GONE }
+        weatherView = WeatherView(this).apply { visibility = View.GONE }
+        setContentView(FrameLayout(this).apply {
+            addView(view, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            addView(details, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            addView(weatherView, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        })
+        gestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent) = true
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+                val dy = e2.y - (e1?.y ?: e2.y)
+                val dx = e2.x - (e1?.x ?: e2.x)
+                if (abs(dy) < abs(dx) || abs(dy) < view.height * 0.15f) return false
+                if (view.alarm == null) setPage(if (dy < 0) page + 1 else page - 1)
+                return true
+            }
+        })
         sensors = getSystemService(Context.SENSOR_SERVICE) as SensorManager
     }
 
@@ -79,6 +105,7 @@ class MainActivity : Activity(), SensorEventListener {
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(minuteTick)
+        handler.removeCallbacks(backHome)
         stopSensor()
         unregisterReceiver(batteryReceiver)
     }
@@ -111,11 +138,45 @@ class MainActivity : Activity(), SensorEventListener {
             if (view.alarm != null) {
                 silence(); return true
             }
-            if (view.gearRect.contains(ev.x, ev.y)) {
+            if (page == 0 && view.gearRect.contains(ev.x, ev.y)) {
                 showSettings(); return true
             }
+            if (page > 0) {
+                handler.removeCallbacks(backHome)
+                handler.postDelayed(backHome, DETAILS_MS)
+            }
         }
+        gestures.onTouchEvent(ev)
         return super.dispatchTouchEvent(ev)
+    }
+
+    // --- Pages: dashboard, traffic details, hourly weather (swipe up / down; home after a minute) ---
+
+    private val pages: List<View> by lazy { listOf(view, details, weatherView) }
+    private var page = 0
+
+    private fun setPage(target: Int, animate: Boolean = true) {
+        val to = target.coerceIn(0, pages.size - 1)
+        handler.removeCallbacks(backHome)
+        if (to > 0) handler.postDelayed(backHome, DETAILS_MS)
+        if (to == page) return
+        val height = view.height.toFloat()
+        if (to > page) {
+            for (k in page + 1..to) pages[k].run {
+                animate().cancel()
+                visibility = View.VISIBLE
+                if (animate && k == to) { translationY = height; animate().translationY(0f).setDuration(250).start() }
+                else translationY = 0f
+            }
+        } else {
+            for (k in to + 1..page) pages[k].run {
+                animate().cancel()
+                if (animate && k == page) animate().translationY(height).setDuration(250)
+                    .withEndAction { visibility = View.GONE }.start()
+                else visibility = View.GONE
+            }
+        }
+        page = to
     }
 
     // --- Shaking detector ---
@@ -152,6 +213,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun raise(e: QuakeEvent) {
         Log.w(Repo.TAG, "shaking detected at ${Instant.ofEpochMilli(e.at)}, peak ${e.peakGal} gal")
+        setPage(0, animate = false)
         view.alarm = e
         view.quakeState = QuakeState.ALARM
         view.invalidate()
@@ -252,5 +314,6 @@ class MainActivity : Activity(), SensorEventListener {
         const val KEY_QUAKE = "quake"
         const val KEY_SOUND = "sound"
         const val ALARM_MS = 60_000L
+        const val DETAILS_MS = 60_000L
     }
 }

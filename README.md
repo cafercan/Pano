@@ -20,9 +20,16 @@
 - **Anadolu Yakası trafiği:** anlık yoğunluk yüzdesi seviye renginde (Akıcı, Orta, Yoğun, Çok yoğun), son 15 dakikanın eğilimi, 1 ve 2 saat sonrasının tahmini. Dakikada bir güncellenir.
 - **±2 saatlik grafik:** son 2 saatin ölçümü (düz çizgi) ve önümüzdeki 2 saatin tahmini (kesik çizgi). Arka planda seviye bantları bulunur.
 - **Sarsıntı alarmı:** telefon 30 saniye hareketsiz kalınca ivme sensörünü dinlemeye başlar. En az 2 saniye süren bir sallantıda ekran kırmızıya döner ve alarm çalar. Olay saati ve tepe ivmesi kaydedilir.
+- **Trafik ayrıntıları (yukarı kaydırınca):** 30 dakika, 1 saat ve 2 saat sonrası için Anadolu ve İstanbul geneli tahmin tablosu, seviyenin değişeceği ilk saat ("16:45 sonrası Çok yoğun"), "bu saatte" karşılaştırması (bugün, normal gün, dün, geçen hafta) ve günün zirvesiyle birlikte 00:00–24:00 grafiği. Aşağı kaydırınca bir önceki ekrana, 60 saniye dokunulmazsa ana ekrana dönülür.
+- **Saatlik hava durumu (ikinci kez yukarı kaydırınca):** önümüzdeki 12 saat için simge, sıcaklık eğrisi, yağış olasılığı ve rüzgâr hızı, köşede yarının özeti.
 - **Şarj göstergesi:** sağ üst köşede pil yüzdesi ve şarj durumu. %30 altında turuncu, %15 altında kırmızı görünür.
 - **Pano olarak çalışma:** tam ekran ve yatay. Ekran kapanmaz. 23:00–07:00 arasında parlaklık en düşüğe iner. Ana ekran uygulaması olarak ayarlanabilir, böylece telefon açılınca pano kendiliğinden gelir.
 - **Hafif:** tek ekran, Canvas ile çizim, Android çerçevesi dışında çalışma zamanı kütüphanesi yok.
+
+<p align="center">
+  <img src="docs/detay.png" width="49%" alt="Trafik ayrıntıları: tahmin tablosu, bu saatte karşılaştırması ve günlük grafik">
+  <img src="docs/hava.png" width="49%" alt="Saatlik hava durumu: sıcaklık eğrisi, yağış olasılığı ve rüzgâr">
+</p>
 
 ## Nasıl çalışır
 
@@ -38,7 +45,7 @@
 
 > İsteklerde `Accept: application/json` başlığı bulunmalı, yoksa sunucu XML döndürür.
 
-İBB yaka bazında geçmiş yayınlamaz. Uygulama Anadolu değerini dakikada bir kendisi kaydeder ve son 24 saati tutar. Kayıt olmayan aralıklar (ilk kurulum, telefonun kapalı kaldığı süre), genel endeksin o anki Anadolu payıyla çarpılmasıyla doldurulur. Bu aralıklar grafikte soluk çizilir.
+İBB yaka bazında geçmiş yayınlamaz. Uygulama Anadolu ve genel değeri dakikada bir kendisi kaydeder ve son 8 günü tutar (en fazla ~200 KB). Kayıt olmayan aralıklar (ilk kurulum, telefonun kapalı kaldığı süre), genel endeksin o anki Anadolu payıyla çarpılmasıyla doldurulur. Bu aralıklar grafikte soluk çizilir.
 
 ### Tahmin
 
@@ -47,11 +54,13 @@
 3. **Tahmin** = gelecek dilimin normali + sapma × e<sup>−dakika/90</sup>. Sapma yaklaşık 1,5 saatte söner.
 4. **Anadolu:** genel tahmin, Anadolu'nun o anki payıyla çarpılır (0,5–1,5 kat arasında sınırlanır).
 
+Ayrıntı ekranındaki "normal gün" ve kendi kaydı bulunmayan karşılaştırmalar (≈ işaretli), genel endeksin Anadolu'nun tipik payıyla çarpılmasıyla hesaplanır. Tipik pay, kayıtlardaki Anadolu/genel oranlarının ortancasıdır. Dün ve geçen hafta karşılaştırmaları, kurulumdan sırasıyla 1 ve 7 gün sonra kendi kayıtlarından gelmeye başlar.
+
 Seviyeler: 30 altı Akıcı, 30–49 Orta, 50–69 Yoğun, 70 ve üstü Çok yoğun.
 
 ### Hava durumu
 
-[Open-Meteo](https://open-meteo.com/) tahmin API'si kullanılır, anahtar gerekmez. Konum `Weather.kt` içindeki `WEATHER_URL` adresinde enlem ve boylam olarak yazılıdır (varsayılan: Ataşehir, İstanbul). Başka bir konum için bu iki değeri değiştirmek yeterlidir.
+[Open-Meteo](https://open-meteo.com/) tahmin API'si kullanılır, anahtar gerekmez. Tek istekte anlık değerler, saatlik tahmin (sıcaklık, hava kodu, yağış olasılığı, rüzgâr, gündüz/gece) ve iki günlük özet alınır. Konum `Weather.kt` içindeki `WEATHER_URL` adresinde enlem ve boylam olarak yazılıdır (varsayılan: Ataşehir, İstanbul). Başka bir konum için bu iki değeri değiştirmek yeterlidir.
 
 ### Sarsıntı algılama
 
@@ -128,8 +137,10 @@ app/src/main/kotlin/com/cafercan/pano/
 ├── Weather.kt       Open-Meteo isteği ve ayrıştırma, WMO kodları
 ├── Quake.kt         sarsıntı algılayıcı (durum makinesi)
 ├── Repo.kt          ağ ve dosya işleri, tek iş parçacığı
-├── PanoView.kt      bütün ekranın çizimi
-└── MainActivity.kt  tam ekran, sensör, alarm, ayarlar, pil durumu, gece parlaklığı
+├── PanoView.kt      ana ekranın çizimi
+├── DetailView.kt    trafik ayrıntıları ekranının çizimi
+├── WeatherView.kt   saatlik hava durumu ekranının çizimi
+└── MainActivity.kt  tam ekran, kaydırma, sensör, alarm, ayarlar, pil durumu, gece parlaklığı
 ```
 
 `Traffic.kt`, `Model.kt`, `Weather.kt` ve `Quake.kt` Android API'si kullanmaz ve JVM birim testleriyle sınanır (`app/src/test`). Sarsıntı testleri, sentetik ivme sinyalleriyle şu durumları dener: sürekli sallantı, masaya vuruş, telefonu kaldırma, ekrana dokunma ve alarmdan sonra yeniden kurulma.

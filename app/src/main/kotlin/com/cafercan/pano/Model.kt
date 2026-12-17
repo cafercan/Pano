@@ -49,22 +49,86 @@ fun anadoluShare(r: Reading): Double =
     (r.anadolu.toDouble() / r.total.coerceAtLeast(1)).coerceIn(0.5, 1.5)
 
 /**
- * Anadolu forecast at each quarter hour within the next [minutes]: the typical city curve,
- * shifted by how far today is off from typical now (fading out), times Anadolu's current share.
+ * City forecast at each quarter hour within the next [minutes], unrounded: the typical curve,
+ * shifted by how far today is off from typical now, the shift fading out.
  */
-fun forecastAnadolu(now: Reading, profile: Profile, minutes: Int = 120): List<Point> {
+private fun forecastRaw(now: Reading, profile: Profile, minutes: Int): List<Pair<Long, Double>> {
     val diff = profile.normal(now.at)?.let { now.total - it } ?: 0
-    val share = anadoluShare(now)
     val first = (now.at / SLOT + 1) * SLOT
     return generateSequence(first) { it + SLOT }
         .takeWhile { it <= now.at + minutes * MINUTE }
         .mapNotNull { t ->
             val n = profile.normal(t) ?: return@mapNotNull null
             val ahead = (t - now.at).toDouble() / MINUTE
-            val total = (n + diff * exp(-ahead / DEVIATION_MINUTES)).coerceIn(0.0, 100.0)
-            Point(t, (total * share).roundToInt().coerceIn(0, 100))
+            t to (n + diff * exp(-ahead / DEVIATION_MINUTES)).coerceIn(0.0, 100.0)
         }.toList()
 }
+
+fun forecastTotal(now: Reading, profile: Profile, minutes: Int = 120): List<Point> =
+    forecastRaw(now, profile, minutes).map { (t, v) -> Point(t, v.roundToInt()) }
+
+/** The city forecast times Anadolu's current share. */
+fun forecastAnadolu(now: Reading, profile: Profile, minutes: Int = 120): List<Point> {
+    val share = anadoluShare(now)
+    return forecastRaw(now, profile, minutes).map { (t, v) -> Point(t, (v * share).roundToInt().coerceIn(0, 100)) }
+}
+
+/** Value at [t] on the line from [now] through [forecast]; null beyond the last point. */
+fun valueAt(now: Point, forecast: List<Point>, t: Long): Int? {
+    val line = listOf(now) + forecast.filter { it.t > now.t }
+    if (t < now.t || t > line.last().t) return null
+    val i = line.indexOfFirst { it.t >= t }
+    if (line[i].t == t || i == 0) return line[i].v
+    val a = line[i - 1]; val b = line[i]
+    return (a.v + (b.v - a.v) * (t - a.t).toDouble() / (b.t - a.t)).roundToInt()
+}
+
+data class LevelChange(val t: Long, val level: Level)
+
+/** First forecast point whose level differs from the current one. */
+fun nextLevelChange(now: Int, forecast: List<Point>): LevelChange? {
+    val level = Level.of(now)
+    return forecast.firstOrNull { Level.of(it.v) != level }?.let { LevelChange(it.t, Level.of(it.v)) }
+}
+
+/** One stored reading: Anadolu and city index. [total] is 0 in rows written before it was stored. */
+data class Sample(val t: Long, val anadolu: Int, val total: Int)
+
+/** Anadolu's usual share of the city index: median over our samples, within 0.5–1.5. */
+fun typicalShare(samples: List<Sample>, fallback: Double): Double {
+    val r = samples.filter { it.total > 0 }.map { it.anadolu.toDouble() / it.total }.sorted()
+    return if (r.isEmpty()) fallback else r[r.size / 2].coerceIn(0.5, 1.5)
+}
+
+/** A bar of the "at this time" comparison; [estimated] when derived from the city index. */
+data class Compare(val label: String, val v: Int?, val estimated: Boolean)
+
+/**
+ * Anadolu now against the typical day, yesterday and last week at the same time.
+ * Yesterday and last week come from our own samples, or from the city index × [share].
+ */
+fun compareNow(now: Reading, samples: List<Sample>, totals: List<Point>, profile: Profile?, share: Double): List<Compare> {
+    val own = samples.map { Point(it.t, it.anadolu) }
+    fun past(label: String, back: Long): Compare {
+        val t = now.at - back
+        nearest(own, t, 10 * MINUTE)?.let { return Compare(label, it, false) }
+        val city = nearest(totals, t, 10 * MINUTE) ?: return Compare(label, null, true)
+        return Compare(label, (city * share).roundToInt().coerceIn(0, 100), true)
+    }
+    return listOf(
+        Compare("Bugün", now.anadolu, false),
+        Compare("Normal", profile?.normal(now.at)?.let { (it * share).roundToInt().coerceIn(0, 100) }, false),
+        past("Dün", DAY),
+        past("Geçen hafta", 7 * DAY),
+    )
+}
+
+/** Typical Anadolu curve for the day starting at [day0], every quarter hour through midnight. */
+fun normalDay(profile: Profile, day0: Long, share: Double): List<Point> =
+    (0..96).mapNotNull { k ->
+        val t = day0 + k * SLOT
+        profile.normal(t)?.let { Point(t, (it * share).roundToInt().coerceIn(0, 100)) }
+    }
 
 data class ChartPoint(val t: Long, val v: Int, val estimated: Boolean)
 
