@@ -1,0 +1,236 @@
+package com.cafercan.pano
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.media.RingtoneManager
+import android.media.ToneGenerator
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import java.time.Instant
+
+class MainActivity : Activity(), SensorEventListener {
+    private lateinit var view: PanoView
+    private lateinit var repo: Repo
+    private val handler = Handler(Looper.getMainLooper())
+    private val prefs by lazy { getSharedPreferences("pano", Context.MODE_PRIVATE) }
+
+    private val detector = QuakeDetector()
+    private var sensors: SensorManager? = null
+    private var lastSensorMs = 0L
+    private var lastLog = 0L
+
+    private var player: MediaPlayer? = null
+    private var tone: ToneGenerator? = null
+    private var savedAlarmVolume = -1
+
+    private val minuteTick = object : Runnable {
+        override fun run() {
+            repo.tick { s -> view.state = s; view.invalidate() }
+            applyNightBrightness()
+            view.invalidate()
+            // Next run just after the next minute starts, so the clock flips on time.
+            val now = System.currentTimeMillis()
+            handler.postDelayed(this, MINUTE - now % MINUTE + 300)
+        }
+    }
+
+    private val stopAlarm = Runnable { silence() }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
+        repo = Repo(this)
+        view = PanoView(this)
+        view.quakeEnabled = prefs.getBoolean(KEY_QUAKE, true)
+        view.soundOn = prefs.getBoolean(KEY_SOUND, true)
+        setContentView(view)
+        sensors = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hideSystemBars()
+        handler.removeCallbacks(minuteTick)
+        handler.post(minuteTick)
+        if (view.quakeEnabled) startSensor()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        handler.removeCallbacks(minuteTick)
+        stopSensor()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
+    /** As the home app, Back has nowhere to go. */
+    @Deprecated("Activity API")
+    override fun onBackPressed() {}
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            detector.touched(lastSensorMs)
+            if (view.alarm != null) {
+                silence(); return true
+            }
+            if (view.gearRect.contains(ev.x, ev.y)) {
+                showSettings(); return true
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    // --- Shaking detector ---
+
+    private fun startSensor() {
+        val s = sensors ?: return
+        val acc = s.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
+        s.registerListener(this, acc, SensorManager.SENSOR_DELAY_GAME)
+    }
+
+    private fun stopSensor() {
+        sensors?.unregisterListener(this)
+    }
+
+    override fun onSensorChanged(e: SensorEvent) {
+        val t = e.timestamp / 1_000_000
+        lastSensorMs = t
+        val before = detector.state
+        val event = detector.add(t, e.values[0].toDouble(), e.values[1].toDouble(), e.values[2].toDouble())
+        if (t - lastLog > 10_000) {
+            lastLog = t
+            Log.i(Repo.TAG, "quake ${detector.state} sta=${"%.3f".format(detector.sta)}")
+        }
+        if (event != null) {
+            val wall = System.currentTimeMillis()
+            raise(QuakeEvent(wall, event.peakGal))
+        } else if (detector.state != before) {
+            view.quakeState = detector.state
+            view.invalidate()
+        }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
+    private fun raise(e: QuakeEvent) {
+        Log.w(Repo.TAG, "shaking detected at ${Instant.ofEpochMilli(e.at)}, peak ${e.peakGal} gal")
+        view.alarm = e
+        view.quakeState = QuakeState.ALARM
+        view.invalidate()
+        repo.recordQuake(e) { s -> view.state = s }
+        // Full brightness so it is seen at night too.
+        window.attributes = window.attributes.apply { screenBrightness = 1f }
+        if (view.soundOn) startSound()
+        handler.postDelayed(stopAlarm, ALARM_MS)
+    }
+
+    private fun silence() {
+        handler.removeCallbacks(stopAlarm)
+        stopSound()
+        view.alarm = null
+        detector.alarmOver(lastSensorMs)
+        view.quakeState = detector.state
+        applyNightBrightness()
+        view.invalidate()
+    }
+
+    private fun startSound() {
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        savedAlarmVolume = am.getStreamVolume(AudioManager.STREAM_ALARM)
+        am.setStreamVolume(AudioManager.STREAM_ALARM, am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0)
+        try {
+            val uri = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            player = MediaPlayer().apply {
+                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                setDataSource(this@MainActivity, uri)
+                isLooping = true
+                prepare()
+                start()
+            }
+        } catch (ex: Exception) {
+            Log.w(Repo.TAG, "alarm sound failed, using a tone: $ex")
+            player = null
+            tone = ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME).apply {
+                startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, ALARM_MS.toInt())
+            }
+        }
+    }
+
+    private fun stopSound() {
+        player?.run { try { stop() } catch (_: Exception) {}; release() }
+        player = null
+        tone?.run { stopTone(); release() }
+        tone = null
+        if (savedAlarmVolume >= 0) {
+            (getSystemService(Context.AUDIO_SERVICE) as AudioManager)
+                .setStreamVolume(AudioManager.STREAM_ALARM, savedAlarmVolume, 0)
+            savedAlarmVolume = -1
+        }
+    }
+
+    // --- Settings ---
+
+    private fun showSettings() {
+        val labels = arrayOf("Sarsıntı algılama", "Alarm sesi")
+        val checked = booleanArrayOf(view.quakeEnabled, view.soundOn)
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Ayarlar")
+            .setMultiChoiceItems(labels, checked) { _, which, on -> checked[which] = on }
+            .setPositiveButton("Tamam") { _, _ ->
+                view.quakeEnabled = checked[0]
+                view.soundOn = checked[1]
+                prefs.edit().putBoolean(KEY_QUAKE, checked[0]).putBoolean(KEY_SOUND, checked[1]).apply()
+                stopSensor()
+                if (checked[0]) startSensor()
+                view.invalidate()
+            }
+            .setNegativeButton("Vazgeç", null)
+            .setOnDismissListener { hideSystemBars() }
+            .show()
+    }
+
+    // --- Screen ---
+
+    private fun applyNightBrightness() {
+        if (view.alarm != null) return
+        val hour = Instant.now().atZone(IST).hour
+        val night = hour >= 23 || hour < 7
+        window.attributes = window.attributes.apply {
+            screenBrightness = if (night) 0.01f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun hideSystemBars() {
+        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_FULLSCREEN
+            or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
+    }
+
+    companion object {
+        const val KEY_QUAKE = "quake"
+        const val KEY_SOUND = "sound"
+        const val ALARM_MS = 60_000L
+    }
+}
